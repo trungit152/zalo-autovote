@@ -246,6 +246,8 @@ details.try[open] > summary::before { transform: rotate(90deg); }
 .try-body { display: grid; gap: 8px; margin-top: 8px; }
 .try-body textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
 .try-body textarea:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.try-multi { display: flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--muted); cursor: pointer; width: fit-content; }
+.try-multi input { margin: 0; width: 15px; height: 15px; accent-color: var(--ok); cursor: pointer; }
 .try-how { font-size: 14px; color: var(--ok); }
 .try-how.none { color: var(--muted); }
 .try-opts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }

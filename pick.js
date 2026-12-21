@@ -30,6 +30,29 @@ function wordIndexOf(textWords, kwWords) {
     return -1;
 }
 
+// Mọi phương án khớp một từ khoá, xếp theo: trùng hẳn → bắt đầu bằng từ khoá → chứa từ khoá;
+// cùng mức thì theo thứ tự trong poll. Mỗi phương án có mặt một lần, ở mức khớp cao nhất của nó.
+function keywordHits(opts, raw, rank) {
+    const kw = norm(raw);
+    if (!kw) return [];
+    const kwWords = words(kw);
+    const hits = [];
+    const add = (tier, reason, test) => {
+        for (const x of opts) {
+            if (test(x) && !hits.some((h) => h.option === x.o)) hits.push({ option: x.o, reason, keyword: raw, rank, tier });
+        }
+    };
+    add("exact", `trùng từ khoá "${raw}"`, (x) => x.text === kw || (kwWords.length && x.words.join(" ") === kwWords.join(" ")));
+    add("starts", `bắt đầu bằng "${raw}"`, (x) => kwWords.length && wordIndexOf(x.words, kwWords) === 0);
+    add("contains", `chứa "${raw}"`, (x) => {
+        const idx = wordIndexOf(x.words, kwWords);
+        if (idx <= 0) return false;
+        const before = x.words.slice(0, idx);
+        return !before.some((w) => NEGATIONS.includes(w));
+    });
+    return hits;
+}
+
 /**
  * Chọn phương án để vote.
  * Duyệt từ khoá theo thứ tự ưu tiên; với mỗi từ khoá, thử lần lượt:
@@ -38,14 +61,20 @@ function wordIndexOf(textWords, kwWords) {
  *   3. phương án chứa từ khoá như một từ riêng, và không có từ phủ định đứng trước ("Mình tham gia")
  * Không khớp từ khoá nào thì chọn phương án đầu tiên (nếu fallbackFirst) hoặc bỏ qua.
  *
+ * Poll cho chọn nhiều (multi): phương án chọn như trên vẫn là phương án chính (option); `extra` thêm mọi
+ * phương án khác khớp bất kỳ từ khoá nào (cùng luật), xếp theo thứ tự từ khoá rồi thứ tự trong poll.
+ * Không khớp từ khoá nào thì vẫn chỉ vote một phương án đầu (extra rỗng).
+ *
  * @param {{content: string, option_id: number}[]} options
  * @param {string[]} keywords
  * @param {boolean} fallbackFirst
- * @returns {{option: object, reason: string, keyword: string|null, rank: number, tier: string} | null}
+ * @param {boolean} [multi]  poll cho chọn nhiều phương án
+ * @returns {{option: object, reason: string, keyword: string|null, rank: number, tier: string, extra: object[]} | null}
  *   rank: vị trí (từ 0) của từ khoá đã khớp trong danh sách; -1 khi không khớp mà chọn phương án đầu.
  *   tier: "exact" | "starts" | "contains" | "fallback".
+ *   extra: các phương án vote thêm, mỗi phần tử cùng dạng {option, reason, keyword, rank, tier}.
  */
-export function pickOption(options, keywords, fallbackFirst) {
+export function pickOption(options, keywords, fallbackFirst, multi = false) {
     if (!Array.isArray(options) || options.length === 0) return null;
 
     const opts = options.map((o) => {
@@ -53,29 +82,23 @@ export function pickOption(options, keywords, fallbackFirst) {
         return { o, text, words: words(text) };
     });
 
+    let first = null;
+    const extra = [];
     for (const [rank, raw] of (keywords ?? []).entries()) {
-        const kw = norm(raw);
-        if (!kw) continue;
-        const kwWords = words(kw);
-        const hit = (x, tier, reason) => ({ option: x.o, reason, keyword: raw, rank, tier });
-
-        const exact = opts.find((x) => x.text === kw || (kwWords.length && x.words.join(" ") === kwWords.join(" ")));
-        if (exact) return hit(exact, "exact", `trùng từ khoá "${raw}"`);
-
-        const starts = opts.find((x) => kwWords.length && wordIndexOf(x.words, kwWords) === 0);
-        if (starts) return hit(starts, "starts", `bắt đầu bằng "${raw}"`);
-
-        const contains = opts.find((x) => {
-            const idx = wordIndexOf(x.words, kwWords);
-            if (idx <= 0) return false;
-            const before = x.words.slice(0, idx);
-            return !before.some((w) => NEGATIONS.includes(w));
-        });
-        if (contains) return hit(contains, "contains", `chứa "${raw}"`);
+        const hits = keywordHits(opts, raw, rank);
+        if (!hits.length) continue;
+        if (!first) {
+            first = hits[0];
+            if (!multi) break;
+        }
+        for (const h of hits) {
+            if (h.option !== first.option && !extra.some((e) => e.option === h.option)) extra.push(h);
+        }
     }
+    if (first) return { ...first, extra };
 
     if (fallbackFirst) {
-        return { option: options[0], reason: "không khớp từ khoá → phương án đầu", keyword: null, rank: -1, tier: "fallback" };
+        return { option: options[0], reason: "không khớp từ khoá → phương án đầu", keyword: null, rank: -1, tier: "fallback", extra: [] };
     }
     return null;
 }

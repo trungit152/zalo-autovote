@@ -23,7 +23,7 @@ const S = {
     config: null,
     groups: { list: [], loading: false },
     logs: [],
-    ui: { picker: false, pickerSearch: "", moreOpen: false, freshLog: null, freshCard: null, tryOpen: {}, tryText: {} },
+    ui: { picker: false, pickerSearch: "", moreOpen: false, freshLog: null, freshCard: null, tryOpen: {}, tryText: {}, tryMulti: {} },
 };
 
 const LOGIN_STATES = ["logged-out", "qr", "qr-scanned", "qr-expired"];
@@ -386,9 +386,9 @@ function cardHTML(g) {
             </div>
             <div class="gc-how">${
                 g.keywords.length > 1
-                    ? "Có poll mới, tool xét <b>từ bước 1 trở xuống</b>. Bước nào có phương án khớp thì vote luôn, không xét các bước sau."
+                    ? "Có poll mới, tool xét <b>từ bước 1 trở xuống</b>. Bước nào có phương án khớp thì vote luôn, không xét các bước sau. Poll cho chọn nhiều thì vote hết các phương án khớp."
                     : g.keywords.length
-                      ? "Có poll mới, tool vote phương án có chữ dưới đây."
+                      ? "Có poll mới, tool vote phương án có chữ dưới đây. Poll cho chọn nhiều thì vote hết các phương án có chữ đó."
                       : "Thêm từ khoá để tool vote đúng phương án có chữ đó."
             }</div>
             ${stepsHTML(g)}
@@ -397,6 +397,7 @@ function cardHTML(g) {
                 <div class="try-body">
                     <textarea data-fk="try:${esc(g.id)}" rows="4" spellcheck="false"
                         placeholder="Gõ các phương án của một poll, mỗi dòng một phương án. Ví dụ:&#10;Không đi&#10;Có, mình đi&#10;Để sau">${esc(S.ui.tryText[g.id] ?? "")}</textarea>
+                    <label class="try-multi"><input type="checkbox" data-act="try-multi" ${S.ui.tryMulti[g.id] ? "checked" : ""}> Poll cho chọn nhiều phương án</label>
                     <div class="try-result"></div>
                 </div>
             </details>
@@ -416,18 +417,20 @@ function updateTry(id) {
         return;
     }
     const options = lines.map((content, i) => ({ content, option_id: i }));
-    const r = pickOption(options, g.keywords, g.fallback !== "skip");
+    const r = pickOption(options, g.keywords, g.fallback !== "skip", !!S.ui.tryMulti[id]);
     const stepEl = card.querySelector(`[data-step="${r && r.rank >= 0 ? r.rank : "fallback"}"]`);
     stepEl?.classList.add("hit");
+    for (const h of r?.extra ?? []) card.querySelector(`[data-step="${h.rank}"]`)?.classList.add("hit");
+    const voted = new Set(r ? [r.option, ...r.extra.map((h) => h.option)] : []);
 
     const none = g.keywords.length ? "Không khớp bước nào" : "Chưa có từ khoá";
     const how = !r
         ? `${none} nên <b>không vote</b>.`
         : r.rank >= 0
-          ? `Khớp <b>bước ${r.rank + 1}</b> (chữ “${esc(r.keyword)}”).`
+          ? `Khớp <b>bước ${r.rank + 1}</b> (chữ “${esc(r.keyword)}”).${r.extra.length ? ` Poll cho chọn nhiều nên vote thêm ${r.extra.length} phương án khớp khác, cùng một lần.` : ""}`
           : `${none} nên vote <b>phương án đầu tiên</b>.`;
     const list = options
-        .map((o) => `<li class="${r?.option === o ? "picked" : ""}">${r?.option === o ? "✓ " : ""}${esc(o.content)}</li>`)
+        .map((o) => `<li class="${voted.has(o) ? "picked" : ""}">${voted.has(o) ? "✓ " : ""}${esc(o.content)}</li>`)
         .join("");
     out.innerHTML = `<div class="try-how ${r ? "" : "none"}">${how}</div><ul class="try-opts">${list}</ul>`;
 }
@@ -517,8 +520,9 @@ function historyItemHTML(e) {
     const qtext = e.question ? `“${esc(e.question)}”` : "Poll mới";
     const lower = (s) => (s ? s[0].toLowerCase() + s.slice(1) : "");
     let line;
-    if (e.kind === "voted") line = `${qtext} → đã vote <b>${esc(e.option)}</b>`;
-    else if (e.kind === "dry") line = `${qtext} → sẽ vote <b>${esc(e.option)}</b><span class="tag">chạy thử</span>`;
+    const more = (e.extra ?? []).map((x) => `, <b>${esc(x.option)}</b>`).join("");
+    if (e.kind === "voted") line = `${qtext} → đã vote <b>${esc(e.option)}</b>${more}`;
+    else if (e.kind === "dry") line = `${qtext} → sẽ vote <b>${esc(e.option)}</b>${more}<span class="tag">chạy thử</span>`;
     else if (e.kind === "skip") line = `${qtext} → không vote: ${esc(lower(e.text))}${e.option ? ` (đã chọn “${esc(e.option)}”)` : ""}`;
     else line = `${e.question ? `${qtext} → ` : ""}${esc(e.text)}`;
     // Vì sao chọn phương án này (bản ghi cũ chỉ có e.reason)
@@ -527,6 +531,8 @@ function historyItemHTML(e) {
         if (e.rank >= 0) why = `khớp bước ${e.rank + 1} (chữ “${esc(e.keyword)}”)`;
         else if (e.tier === "fallback") why = "không khớp bước nào → phương án đầu tiên";
         else if (e.reason) why = esc(e.reason);
+        if (e.extra?.length) why += ` · poll cho chọn nhiều nên vote thêm ${e.extra.length} phương án khớp khác`;
+        if (e.extraError) why += ` · chưa vote thêm được các phương án khớp khác (${esc(e.extraError)})`;
     }
     const t = e.timing;
     let tip = "";
@@ -542,6 +548,7 @@ function historyItemHTML(e) {
             t.detailMs != null ? `  • hỏi chi tiết poll: ${t.detailMs} ms` : "  • bỏ qua bước hỏi chi tiết (vote ngay từ tin báo)",
             t.voteMs != null ? `  • gửi vote: ${t.voteMs} ms` : "",
             t.newConn ? "  • phải mở kết nối mới tới Zalo" : "  • dùng kết nối có sẵn",
+            t.extraMs != null ? `Sau đó vote thêm các phương án khớp khác (hỏi chi tiết poll + gửi vote): ${t.extraMs} ms` : "",
         ].filter(Boolean).join("\n");
     }
     if (why) line += `<span class="h-why">${why}</span>`;
@@ -695,6 +702,10 @@ document.addEventListener("change", (e) => {
     if (el.dataset.act === "master") {
         changeConfig((c) => (c.paused = !el.checked));
         renderHero();
+    } else if (el.dataset.act === "try-multi") {
+        const gid = el.closest("[data-gid]").dataset.gid;
+        S.ui.tryMulti[gid] = el.checked;
+        updateTry(gid);
     } else if (el.dataset.act === "set") {
         changeConfig((c) => (c[el.dataset.key] = el.checked));
         renderBanners();

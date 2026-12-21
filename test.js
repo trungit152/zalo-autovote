@@ -51,6 +51,7 @@ function fakeApi(polls, board = {}) {
         },
         async votePoll(id, optionId) {
             calls.vote.push([id, optionId]);
+            if (polls[id].rejectMulti && Array.isArray(optionId)) throw new Error("Zalo từ chối vote nhiều");
             if (polls[id].failVoteOnce) {
                 polls[id].failVoteOnce = false;
                 throw new Error("lỗi mạng giả");
@@ -187,6 +188,83 @@ cases.push(
     const t = reports.at(-1).timing;
     cases.push(["đường thường: đo từng bước", [t.fast, typeof t.detailMs, typeof t.voteMs, t.zaloMs, t.totalMs >= t.detailMs], [false, "number", "number", null, true]]);
 }
+
+// ── Poll cho chọn nhiều: vote mọi phương án khớp, phương án chính đứng đầu ──
+{
+    const multi = (options, kw, fb = true) => {
+        const r = pickOption(options, kw, fb, true);
+        return r && [r.option.content, ...r.extra.map((h) => h.option.content)];
+    };
+    cases.push(
+        ["chọn nhiều: mọi phương án khớp", multi(opts("Đăng ký sáng", "Bận", "Đăng ký chiều"), ["đăng ký"]), ["Đăng ký sáng", "Đăng ký chiều"]],
+        ["chọn nhiều: từ khoá ưu tiên đứng đầu", multi(opts("B", "A", "C"), ["A", "B"]), ["A", "B"]],
+        ["chọn nhiều: trùng hẳn đứng trước 'chứa'", multi(opts("Mình có", "Có"), ["có"]), ["Có", "Mình có"]],
+        ["chọn nhiều: bỏ phương án phủ định", multi(opts("Có", "Không có", "Có chứ"), ["có"]), ["Có", "Có chứ"]],
+        ["chọn nhiều: khớp 2 từ khoá chỉ tính 1 lần", multi(opts("A và B", "B"), ["A", "B"]), ["A và B", "B"]],
+        ["chọn nhiều: không khớp → chỉ phương án đầu", multi(opts("X", "Y"), ["có"]), ["X"]],
+        ["chọn nhiều: không khớp + không vote", multi(opts("X", "Y"), ["có"], false), null],
+        ["chọn một: không có phương án thêm", pickOption(opts("Có sáng", "Có chiều"), ["có"], true).extra, []],
+    );
+}
+{
+    const cfg = { ...baseCfg, groups: { G1: { name: "Nhóm 1", keywords: ["có", "ok"] } } };
+    const polls = {
+        80: poll(80, ["Bận", "Có sáng", "Ok", "Có chiều"], { allow_multi_choices: true }),
+        81: poll(81, ["Có sáng", "Có chiều"]), // chỉ cho chọn một
+        82: poll(82, ["Có sáng", "Có chiều"], { allow_multi_choices: true, rejectMulti: true }),
+        83: poll(83, ["Có sáng", "Có chiều"], { allow_multi_choices: true }),
+        84: poll(84, ["Có sáng", "Có chiều"], { allow_multi_choices: true }),
+        85: poll(85, ["Có sáng", "Có chiều"]),
+    };
+    const api = fakeApi(polls);
+    const reports = [];
+    const v = makeVoter(api, cfg, reports);
+
+    await v.handlePoll("G1", 80, "board");
+    cases.push(["poll chọn nhiều: 1 lần vote gửi cả bộ, phương án chính đứng đầu", api.calls.vote.at(-1), [80, [101, 103, 102]]]);
+    cases.push([
+        "poll chọn nhiều: lịch sử ghi phương án thêm",
+        (({ option, extra, multi }) => ({ option, extra, multi }))(reports.at(-1)),
+        { option: "Có sáng", extra: [{ option: "Có chiều", keyword: "có", rank: 0 }, { option: "Ok", keyword: "ok", rank: 1 }], multi: true },
+    ]);
+
+    await v.handlePoll("G1", 81, "board");
+    cases.push(["poll chọn một: vẫn chỉ vote 1 phương án", [api.calls.vote.at(-1), "extra" in reports.at(-1)], [[81, 100], false]]);
+
+    const n = api.calls.vote.length;
+    const r82 = await v.handlePoll("G1", 82, "board");
+    cases.push([
+        "Zalo từ chối vote nhiều → vẫn vote phương án chính",
+        [r82, api.calls.vote.slice(n), "extra" in reports.at(-1), typeof reports.at(-1).extraError],
+        ["voted", [[82, [100, 101]], [82, 100]], false, "string"],
+    ]);
+
+    // Đường nhanh: vote phương án chính ngay, rồi mới hỏi chi tiết để vote thêm
+    const m = api.calls.vote.length;
+    const start = Date.now();
+    await v.handlePoll("G1", 83, "message", undefined, { receivedAt: start, options: opts("Có sáng", "Có chiều") });
+    const elapsed = Date.now() - start; // gồm cả lượt hỏi chi tiết (API giả mất 5 ms) + vote thêm
+    const rep = reports.at(-1);
+    cases.push([
+        "đường nhanh + chọn nhiều: vote chính trước, vote cả bộ sau",
+        [api.calls.vote.slice(m), api.calls.detail.at(-1), rep.extra?.map((e) => e.option), rep.timing.fast, typeof rep.timing.extraMs],
+        [[[83, 100], [83, [100, 101]]], 83, ["Có chiều"], true, "number"],
+    ]);
+    cases.push(["đường nhanh + chọn nhiều: thời gian vote tính tới phương án chính, không chờ vote thêm", rep.ms < elapsed - 3, true]);
+
+    const d = api.calls.detail.length;
+    await v.handlePoll("G1", 85, "message", undefined, { options: opts("Có sáng", "Có chiều") });
+    cases.push(["đường nhanh + poll chọn một: không vote thêm", [api.calls.vote.at(-1), api.calls.detail.length - d], [[85, 100], 1]]);
+
+    const d2 = api.calls.detail.length;
+    await makeVoter(api, cfg).handlePoll("G1", 84, "message", undefined, { options: opts("Có sáng", "Không") });
+    cases.push(["đường nhanh, chỉ 1 phương án khớp: không hỏi thêm", api.calls.detail.length - d2, 0]);
+
+    const dry = [];
+    await makeVoter(fakeApi({ 86: poll(86, ["Có sáng", "Có chiều"], { allow_multi_choices: true }) }), { ...cfg, dryRun: true }, dry).handlePoll("G1", 86, "board");
+    cases.push(["chạy thử + chọn nhiều: ghi đủ phương án", [dry.at(-1).kind, dry.at(-1).option, dry.at(-1).extra?.map((e) => e.option)], ["dry", "Có sáng", ["Có chiều"]]]);
+}
+
 cases.push(["cấu hình: mặc định bật giữ kết nối + đường nhanh", (({ keepWarm, fastPath }) => ({ keepWarm, fastPath }))(normalizeConfig({})), { keepWarm: true, fastPath: true }]);
 cases.push(["cấu hình: tắt được", (({ keepWarm, fastPath }) => ({ keepWarm, fastPath }))(normalizeConfig({ keepWarm: false, fastPath: false })), { keepWarm: false, fastPath: false }]);
 

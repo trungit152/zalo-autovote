@@ -16,7 +16,7 @@ const SAMPLES = [
     { q: "Trưa nay ai ăn cơm văn phòng?", o: ["Có", "Không có"] },
     { q: "Team building thứ 7 này?", o: ["Không tham gia", "Tham gia", "Chưa chắc"] },
     { q: "Chọn món liên hoan tối thứ 6", o: ["Lẩu", "Nướng", "Hải sản"] },
-    { q: "Đăng ký trực Tết", o: ["Đăng ký ca sáng", "Đăng ký ca chiều", "Bận"] },
+    { q: "Đăng ký trực Tết (chọn nhiều ca)", o: ["Đăng ký ca sáng", "Bận", "Đăng ký ca chiều"], multi: true },
     { q: "Chiều nay order trà sữa không mọi người?", o: ["Ok luôn", "Thôi mình không uống"] },
 ];
 
@@ -50,10 +50,17 @@ export function createDemoApi() {
             if (!p) throw new Error("poll không tồn tại");
             return structuredClone(p);
         },
+        // Giống Zalo: danh sách gửi lên là toàn bộ lựa chọn của mình (gửi rỗng = bỏ vote).
         votePoll: async (id, optionId) => {
             await sleep(90);
             const p = polls.get(id);
-            for (const o of p.options) if (o.option_id === optionId) (o.voted = true), o.votes++;
+            const ids = Array.isArray(optionId) ? optionId : [optionId];
+            if (ids.length > 1 && !p.allow_multi_choices) throw new Error("poll chỉ cho chọn một phương án");
+            for (const o of p.options) {
+                const on = ids.includes(o.option_id);
+                if (on !== o.voted) o.votes += on ? 1 : -1;
+                o.voted = on;
+            }
             return { options: p.options };
         },
         getListBoard: async (_opts, gid) => ({
@@ -70,6 +77,7 @@ export function createDemoApi() {
                 groupId: g.id,
                 question: s.q,
                 closed: false,
+                allow_multi_choices: !!s.multi,
                 options: s.o.map((content, i) => ({ content, option_id: id * 10 + i, votes: 0, voted: false, voters: [] })),
             });
             listener.emit("group_event", {

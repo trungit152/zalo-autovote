@@ -39,6 +39,10 @@ Mỗi nhóm có danh sách từ khoá riêng, **mặc định trống**. Trên t
 - Phương án có từ phủ định đứng trước từ khoá ("không", "chưa", "ko"…) bị bỏ qua, nên từ khoá `có` chọn "Có" chứ không chọn "Không có".
 - **Thử xem tool sẽ chọn gì** (dưới mỗi thẻ): gõ các phương án của một poll, mỗi dòng một phương án. Bước khớp sẽ sáng xanh và phương án được chọn có dấu ✓. Ô này dùng đúng hàm chọn của tool.
 - Lịch sử vote ghi rõ vì sao chọn, ví dụ "khớp bước 2 (chữ "có")".
+- **Poll cho chọn nhiều phương án:** tool vote hết các phương án khớp bất kỳ bước nào (cùng luật ở trên, vẫn bỏ phương án phủ định).
+  Tất cả gửi chung trong một lần vote, phương án của bước cao nhất đứng đầu, nên nó vẫn được vote nhanh như poll thường.
+  Không khớp bước nào thì làm như poll thường (vote phương án đầu tiên hoặc không vote). Zalo không nhận vote nhiều phương án thì tool vote riêng phương án của bước cao nhất.
+  Muốn xem trước thì tích **Poll cho chọn nhiều phương án** trong ô Thử.
 
 Tool **không** vote khi: poll đã khoá, bạn đã tự vote rồi, hoặc poll do chính bạn tạo.
 
@@ -49,6 +53,7 @@ Mỗi dòng lịch sử ghi tool vote xong sau bao nhiêu ms kể từ lúc nh�
 Hai công tắc trong **Cài đặt khác** (mặc định bật):
 - **Giữ kết nối sẵn:** giữ đường truyền tới máy chủ poll luôn mở. Cứ 20 giây tool gửi một yêu cầu trống, không kèm tài khoản (máy chủ Zalo tự đóng kết nối rảnh sau 30 giây). Bớt khoảng 50 ms mỗi lần vote.
 - **Vote ngay từ tin báo:** nếu tin báo poll mới có sẵn danh sách phương án thì vote luôn, bỏ bước hỏi chi tiết. Không có thì tự làm như cũ. Vote nhanh bị lỗi thì cũng tự làm lại như cũ.
+  Tin báo không cho biết poll có cho chọn nhiều không, nên khi còn phương án khác khớp, tool vote phương án chính trước rồi mới hỏi chi tiết poll để vote thêm.
 
 `poll-events.jsonl` lưu nguyên dữ liệu các tin báo poll (chỉ trên máy này) để kiểm tra Zalo gửi kèm những gì.
 "Zalo báo tới sau" tính theo đồng hồ máy, nên máy lệch giờ thì số này lệch theo. Muốn đo chuẩn thì vào Cài đặt Windows → Thời gian → **Đồng bộ ngay**.

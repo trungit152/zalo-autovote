@@ -65,7 +65,33 @@ export function createVoter({ getApi, getConfig, report, groupName = () => "", c
         };
         const api = getApi();
         const { keywords, fallbackFirst } = groupRules(cfg, groupId);
-        const picked = (choice) => ({ option: choice.option.content, reason: choice.reason, keyword: choice.keyword, rank: choice.rank, tier: choice.tier });
+        const picked = (choice, extra = choice.extra ?? []) => ({
+            option: choice.option.content,
+            reason: choice.reason,
+            keyword: choice.keyword,
+            rank: choice.rank,
+            tier: choice.tier,
+            ...(extra.length ? { extra: extra.map((h) => ({ option: h.option.content, keyword: h.keyword, rank: h.rank })) } : {}),
+        });
+
+        // Đường nhanh đã vote phương án chính; tin báo không cho biết poll có cho chọn nhiều không,
+        // nên hỏi chi tiết poll rồi vote lại cả bộ (phương án chính + các phương án khớp khác).
+        async function voteExtra(firstId) {
+            const t0 = Date.now();
+            try {
+                const poll = await api.getPollDetail(pollId);
+                if (poll.allow_multi_choices !== true || poll.closed) return { extra: [] };
+                const all = pickOption(poll.options, keywords, false, true);
+                const extra = all ? [all, ...all.extra].filter((h) => h.option.option_id !== firstId) : [];
+                if (!extra.length) return { extra: [] };
+                // Gửi cả bộ, kể cả phương án đã vote: Zalo nhận danh sách này là toàn bộ lựa chọn của mình.
+                await api.votePoll(pollId, [firstId, ...extra.map((h) => h.option.option_id)]);
+                timing.extraMs = Date.now() - t0;
+                return { extra };
+            } catch (e) {
+                return { extra: [], error: errMsg(e) };
+            }
+        }
 
         try {
             // Đường nhanh: tin báo đã có sẵn phương án kèm mã → chọn và vote luôn.
@@ -79,10 +105,25 @@ export function createVoter({ getApi, getConfig, report, groupName = () => "", c
                         timing.voteMs = Date.now() - tv;
                         timing.fast = true;
                         handledPolls.add(pollId);
-                        report({ ...info, kind: "voted", ...picked(choice), ms: Date.now() - receivedAt, timing: finish() });
-                        return "voted";
                     } catch (e) {
                         timing.fastError = errMsg(e); // không sao: đi tiếp đường thường bên dưới
+                    }
+                    if (timing.fast) {
+                        const ms = Date.now() - receivedAt;
+                        finish();
+                        // Còn phương án khác khớp từ khoá thì xem poll có cho chọn nhiều không để vote thêm.
+                        const more = choice.tier !== "fallback" && pickOption(meta.options, keywords, false, true).extra.length > 0;
+                        const add = more ? await voteExtra(choice.option.option_id) : { extra: [] };
+                        report({
+                            ...info,
+                            kind: "voted",
+                            ...picked(choice, add.extra),
+                            ...(add.extra.length ? { multi: true } : {}),
+                            ...(add.error ? { extraError: add.error } : {}),
+                            ms,
+                            timing,
+                        });
+                        return "voted";
                     }
                 }
             }
@@ -91,6 +132,7 @@ export function createVoter({ getApi, getConfig, report, groupName = () => "", c
             const poll = await api.getPollDetail(pollId);
             timing.detailMs = Date.now() - td;
             const info = { ...base, question: poll.question, options: (poll.options ?? []).map((o) => o.content) };
+            const multi = poll.allow_multi_choices === true;
 
             if (poll.closed) {
                 report({ ...info, kind: "skip", text: "Poll đã khoá" });
@@ -104,24 +146,48 @@ export function createVoter({ getApi, getConfig, report, groupName = () => "", c
                 return "already-voted";
             }
 
-            const choice = pickOption(poll.options, keywords, fallbackFirst);
+            const choice = pickOption(poll.options, keywords, fallbackFirst, multi);
             if (!choice) {
                 report({ ...info, kind: "skip", text: "Không khớp bước nào (đã chọn Không vote)" });
                 handledPolls.add(pollId);
                 return "no-match";
             }
+            const multiInfo = choice.extra.length ? { multi: true } : {};
 
             if (cfg.dryRun) {
-                report({ ...info, kind: "dry", ...picked(choice), text: "Chạy thử: không vote thật", timing: finish() });
+                report({ ...info, kind: "dry", ...picked(choice), ...multiInfo, text: "Chạy thử: không vote thật", timing: finish() });
                 handledPolls.add(pollId);
                 return "dry-run";
             }
 
+            // Poll cho chọn nhiều: gửi mọi phương án khớp trong MỘT lần vote, phương án chính đứng đầu,
+            // nên phương án chính vẫn được vote nhanh như khi chỉ chọn một.
             const tv = Date.now();
-            await api.votePoll(pollId, choice.option.option_id);
+            let extra = choice.extra;
+            let extraError = null;
+            if (extra.length) {
+                try {
+                    await api.votePoll(pollId, [choice.option.option_id, ...extra.map((h) => h.option.option_id)]);
+                } catch (e) {
+                    // Không vote được cả bộ thì ít nhất vote phương án chính.
+                    extraError = errMsg(e);
+                    extra = [];
+                    await api.votePoll(pollId, choice.option.option_id);
+                }
+            } else {
+                await api.votePoll(pollId, choice.option.option_id);
+            }
             timing.voteMs = Date.now() - tv;
             handledPolls.add(pollId);
-            report({ ...info, kind: "voted", ...picked(choice), ms: Date.now() - receivedAt, timing: finish() });
+            report({
+                ...info,
+                kind: "voted",
+                ...picked(choice, extra),
+                ...multiInfo,
+                ...(extraError ? { extraError } : {}),
+                ms: Date.now() - receivedAt,
+                timing: finish(),
+            });
             return "voted";
         } catch (e) {
             // Không đánh dấu handled: lần sau có sự kiện của poll này sẽ thử lại.

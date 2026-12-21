@@ -131,7 +131,8 @@ function report(entry) {
     } catch {}
 
     const icon = { voted: "✔", dry: "◌", skip: "–", error: "✘", info: "•" }[e.kind] ?? "•";
-    const parts = [e.groupName && `[${e.groupName}]`, e.question && `"${e.question}"`, e.option && `→ "${e.option}"`, e.reason && `(${e.reason})`, e.text, e.ms != null && `${e.ms}ms`];
+    const chosen = e.option ? [e.option, ...(e.extra ?? []).map((x) => x.option)] : [];
+    const parts = [e.groupName && `[${e.groupName}]`, e.question && `"${e.question}"`, chosen.length && `→ "${chosen.join('", "')}"`, e.reason && `(${e.reason})`, e.text, e.ms != null && `${e.ms}ms`];
     console.log(`[${clock()}] ${icon} ${parts.filter(Boolean).join(" ")}`);
 }
 
