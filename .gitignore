@@ -1,0 +1,8 @@
+node_modules/
+credentials.json
+config.json
+config.demo.json
+groups-cache*.json
+activity*.jsonl
+*.tmp
+poll-events*.jsonl

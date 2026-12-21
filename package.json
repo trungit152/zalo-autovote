@@ -1,0 +1,20 @@
+{
+  "name": "zalo-autovote",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Tự động vote ngay khi có bình chọn (poll) mới trong các nhóm Zalo đã chọn, kèm trang quản lý trên trình duyệt",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "demo": "node index.js --demo",
+    "test": "node test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "undici": "7.28.0",
+    "zca-js": "2.4.0"
+  }
+}
