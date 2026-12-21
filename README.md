@@ -7,6 +7,7 @@ Dùng thư viện **không chính thức** [zca-js](https://github.com/RFS-ADREN
 ## Dùng thế nào
 
 1. **Nhấp đúp `chay.bat`**. Trình duyệt tự mở trang quản lý (`http://127.0.0.1:5280`). Giữ cửa sổ đen mở.
+   Lần đầu, máy chưa có Node.js thì tool tự tải về (khoảng 40 MB, cần mạng, chừng 1 phút) rồi tự cài thư viện. Không cần cài gì trước, không cần quyền quản trị.
 2. Lần đầu: quét mã QR bằng Zalo trên điện thoại.
 3. Bấm **+ Thêm nhóm**, chọn nhóm (gõ tên để tìm, không dấu cũng được).
 4. Ở thẻ của nhóm, gõ từ khoá rồi nhấn Enter, ví dụ `có`. Chọn khi không có phương án nào khớp thì **vote phương án đầu tiên** hay **không vote**.
@@ -72,3 +73,5 @@ Hai công tắc trong **Cài đặt khác** (mặc định bật):
 | `activity.jsonl`, `groups-cache.json` | Lịch sử vote, danh sách nhóm lưu tạm |
 | `poll-events.jsonl` | Dữ liệu gốc tin báo poll (để đo / kiểm tra) |
 | `net.js` | Giữ kết nối sẵn tới Zalo, đếm kết nối mới |
+| `setup/` | Chuẩn bị máy khi chạy `chay.bat`: kiểm tra Node.js + thư viện, thiếu thì tự cài |
+| `nodejs/` | Node.js tool tự tải về (chỉ có khi máy chưa có Node.js đủ mới). Xoá đi thì lần chạy sau tải lại |

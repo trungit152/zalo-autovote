@@ -6,3 +6,4 @@ groups-cache*.json
 activity*.jsonl
 *.tmp
 poll-events*.jsonl
+nodejs/

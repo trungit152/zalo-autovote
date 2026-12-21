@@ -1,0 +1,4 @@
+# Windows cần CRLF cho file .bat/.cmd (LF làm lệnh goto/call nhãn chạy sai), kể cả khi tải ZIP từ GitHub.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

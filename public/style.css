@@ -191,7 +191,7 @@ details.more[open] > summary::before { content: "▾"; }
 .steps { margin: 18px 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; font-size: 14.5px; }
 .steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; }
 .steps li::before { content: counter(s); flex: none; width: 23px; height: 23px; border-radius: 50%; background: var(--accent-weak); color: var(--accent-ink); font-weight: 700; font-size: 12px; display: grid; place-items: center; }
-.note { font-size: 13px; color: #6b4300; background: var(--warn-weak); border: 1px solid #f5d996; border-radius: 9px; padding: 9px 12px; }
+.author { font-size: 13px; color: var(--muted); margin: 0; }
 .qr-box { text-align: center; }
 .qr, .qr-ph { width: 280px; height: 280px; border-radius: 14px; border: 1px solid var(--line); }
 .qr { display: block; padding: 10px; background: #fff; image-rendering: pixelated; }

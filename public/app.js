@@ -215,8 +215,7 @@ function renderHeader() {
 }
 
 function renderFooter() {
-    $("#footer").innerHTML =
-        "⚠ Dùng API Zalo không chính thức, có rủi ro bị khoá tài khoản. Khi tool chạy, đừng mở Zalo Web (chat.zalo.me) trên trình duyệt.";
+    $("#footer").textContent = "Author: Trungdz";
 }
 
 function renderMain() {
@@ -328,8 +327,7 @@ function loginHTML() {
                     <li><span>Bấm biểu tượng <b>quét mã QR</b> ở góc trên, cạnh ô tìm kiếm</span></li>
                     <li><span>Quét mã bên cạnh rồi bấm <b>Đăng nhập</b></span></li>
                 </ol>
-                <div class="note">⚠ Đây là API Zalo không chính thức, có rủi ro bị khoá tài khoản.
-                    Khi tool đang chạy, đừng mở Zalo Web (chat.zalo.me) trên trình duyệt.</div>
+                <p class="author">Author: Trungdz</p>
             </div>
             <div class="qr-box">${box}</div>
         </div>`;

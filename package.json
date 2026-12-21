@@ -11,7 +11,7 @@
     "test": "node test.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.18.1"
   },
   "dependencies": {
     "undici": "7.28.0",
